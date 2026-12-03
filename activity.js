@@ -47,8 +47,9 @@ function renderPrograms(records) {
 async function history() {
   const revision = ++renderRevision;
   try {
-    const records =
-      (await chrome.storage.local.get('purgeHistory')).purgeHistory || [];
+    const akamai = $('historyProvider').value === 'akamai';
+    const key = akamai ? 'akamaiHistory' : 'purgeHistory';
+    const records = (await chrome.storage.local.get(key))[key] || [];
     if (revision !== renderRevision) return;
     renderPrograms(records);
     $('history').replaceChildren();
@@ -70,7 +71,12 @@ async function history() {
       const interrupted =
         record.state === 'pending' &&
         Date.now() - Date.parse(record.startedAt) > 30000;
-      const state = interrupted ? 'unknown' : record.state;
+      const akamaiOK = akamai && record.state === 'accepted';
+      const state = interrupted
+        ? 'unknown'
+        : akamaiOK
+        ? 'succeeded'
+        : record.state;
       if (filter && state !== filter) continue;
       if (
         search &&
@@ -103,9 +109,17 @@ async function history() {
         ' · ' +
         record.country +
         ' · ' +
-        (record.scope === 'all' ? 'ENTIRE ENVIRONMENT' : 'PAGE') +
+        (record.scope === 'all'
+          ? akamai
+            ? 'CP CODE'
+            : 'ENTIRE ENVIRONMENT'
+          : 'PAGE') +
         ' · ' +
-        (interrupted ? 'UNKNOWN (request interrupted)' : state.toUpperCase());
+        (interrupted
+          ? 'UNKNOWN (request interrupted)'
+          : akamaiOK
+          ? 'OK (request accepted)'
+          : state.toUpperCase());
       const badge = document.createElement('span');
       badge.className = 'program-badge';
       badge.textContent = 'Program: ' + programLabel(record);
@@ -117,7 +131,15 @@ async function history() {
       details.className = 'hint history-details';
       const rows = [
         ['Time: ', new Date(record.startedAt).toLocaleString()],
-        ['PURGE ', record.target],
+        [
+          akamai
+            ? record.mode === 'delete'
+              ? 'Delete '
+              : 'Invalidate '
+            : 'PURGE ',
+          record.target,
+        ],
+        ...(akamai ? [['Network: ', record.network]] : []),
         ...(record.forwardedHost
           ? [['X-Forwarded-Host: ', record.forwardedHost]]
           : []),
@@ -174,12 +196,14 @@ async function history() {
 }
 $('historySearch').addEventListener('input', history);
 $('historyState').addEventListener('change', history);
+$('historyProvider').addEventListener('change', history);
 $('historyProgram').addEventListener('change', history);
 $('refreshHistory').addEventListener('click', history);
 $('clearHistory').addEventListener('click', async () => {
   try {
     const response = await chrome.runtime.sendMessage({
       action: 'clearHistory',
+      provider: $('historyProvider').value,
     });
     if (!response?.ok)
       throw new Error(
@@ -192,7 +216,8 @@ $('clearHistory').addEventListener('click', async () => {
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.purgeHistory) return history();
+  if (area === 'local' && (changes.purgeHistory || changes.akamaiHistory))
+    return history();
 });
 try {
   await secureStorage();

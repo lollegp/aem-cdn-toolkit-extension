@@ -722,3 +722,142 @@ test('Oversized streamed JSON is omitted and never implies application acceptanc
     globalThis.fetch = savedFetch;
   }
 });
+
+test('Linked Akamai purge follows confirmed Fastly success, signs only the public target and logs separately', async () => {
+  const savedFetch = globalThis.fetch;
+  const previous = local.config;
+  local.config = structuredClone(config);
+  const env = local.config.environments[0];
+  const host = 'akab-example.luna.akamaiapis.net';
+  env.akamai = {
+    mode: 'linked',
+    host,
+    network: 'staging',
+    clientSecret: 'example-secret',
+    accessToken: 'example-access',
+    clientToken: 'example-client',
+  };
+  env.countries[0].cpCode = 123456;
+  const calls = [];
+  let status = 'ok';
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return init.method === 'PURGE'
+      ? Response.json({ status })
+      : Response.json(
+          { httpStatus: 201, purgeId: 'edcp-example' },
+          { status: 201 },
+        );
+  };
+  const expected = (target) =>
+    JSON.stringify([
+      env.akamai.mode,
+      host,
+      'staging',
+      env.akamai.method || 'invalidate',
+      target,
+    ]);
+  const page = 'https://us.example.invalid/ports';
+  try {
+    assert.equal(
+      (await send('purge', { expectedAkamai: expected('wrong') })).ok,
+      false,
+    );
+    assert.equal(calls.length, 0);
+    delete env.countries[0].cpCode;
+    for (const mode of ['separate', 'linked']) {
+      env.akamai.mode = mode;
+      assert.equal((await send('purgeAll')).ok, true);
+      assert.equal((await send('purgeAll', { provider: 'akamai' })).ok, false);
+    }
+    env.akamai.mode = 'separate';
+    assert.equal(
+      (
+        await send('purge', {
+          provider: 'akamai',
+          expectedAkamai: expected(page),
+        })
+      ).ok,
+      true,
+    );
+    assert.deepEqual(
+      calls.map((c) => c.init.method),
+      ['PURGE', 'PURGE', 'POST'],
+    );
+    assert.deepEqual(JSON.parse(calls.at(-1).init.body), { objects: [page] });
+    env.akamai.mode = 'linked';
+    calls.length = 0;
+    const linked = await send('purge', { expectedAkamai: expected(page) });
+    assert.equal(linked.ok, true, linked.text);
+    assert.equal(
+      linked.text,
+      '✓ Fastly · OK\n✓ Akamai · OK (request accepted)',
+    );
+    assert.deepEqual(
+      calls.map((c) => c.init.method),
+      ['PURGE', 'POST'],
+    );
+    assert.equal(
+      calls[1].url,
+      'https://' + host + '/ccu/v3/invalidate/url/staging',
+    );
+    assert.deepEqual(JSON.parse(calls[1].init.body), { objects: [page] });
+    assert.match(calls[1].init.headers.Authorization, /^EG1-HMAC-SHA256 /);
+    assert.equal(calls[1].init.headers['X-AEM-Edge-Key'], undefined);
+    assert.equal(local.akamaiHistory[0].purgeId, 'edcp-example');
+    assert.equal(local.akamaiHistory[0].state, 'accepted');
+    assert.equal(local.purgeHistory[0].state, 'succeeded');
+    for (status of ['error', 'accepted']) {
+      const count = calls.length;
+      const skipped = await send('purge', { expectedAkamai: expected(page) });
+      assert.match(skipped.text, /Akamai was skipped/);
+      assert.equal(calls.length, count + 1);
+    }
+    env.akamai.mode = 'separate';
+    env.countries[0].cpCode = 123456;
+    const stale = expected(123456);
+    env.akamai.method = 'delete';
+    const before = calls.length;
+    assert.equal(
+      (await send('purgeAll', { provider: 'akamai', expectedAkamai: stale }))
+        .ok,
+      false,
+    );
+    assert.equal(calls.length, before);
+    incognito = true;
+    const count = calls.length;
+    const full = await send('purgeAll', {
+      provider: 'akamai',
+      expectedAkamai: expected(123456),
+    });
+    assert.equal(full.ok, true, full.text);
+    assert.equal(full.record.mode, 'delete');
+    assert.equal(calls.length, count + 1);
+    assert.match(calls.at(-1).url, /delete\/cpcode\/staging$/);
+    assert.deepEqual(JSON.parse(calls.at(-1).init.body), { objects: [123456] });
+    assert.equal(local.akamaiHistory.length, 2);
+    incognito = false;
+    globalThis.fetch = async (_, init) =>
+      Response.json(
+        {
+          detail: 'Access denied for example-client',
+          supportId: 'test-reference',
+          authorization: init.headers.Authorization,
+        },
+        { status: 403 },
+      );
+    const denied = await send('purgeAll', {
+      provider: 'akamai',
+      expectedAkamai: expected(123456),
+    });
+    assert.equal(denied.ok, false);
+    const diagnostic = JSON.parse(local.akamaiHistory[0].responseBody);
+    assert.equal(diagnostic.detail, 'Access denied for [REDACTED]');
+    assert.equal(diagnostic.supportId, 'test-reference');
+    assert.equal(diagnostic.authorization, '[REDACTED]');
+  } finally {
+    incognito = false;
+    local.config = previous;
+    globalThis.fetch = savedFetch;
+  }
+});

@@ -1,3 +1,4 @@
+import { credentialFields } from './akamai.js';
 import {
   createEnvironment,
   programList,
@@ -161,6 +162,7 @@ function addCountry(
   row.className = 'country-row';
   for (const [field, label, placeholder] of [
     ['code', 'Country', 'GB'],
+    ['cpCode', 'Akamai CP code', 'Optional'],
     ['publicBaseUrl', 'Public URL', 'https://www.example.invalid/'],
     ['publishPathPrefix', 'Publish path prefix', '/'],
   ]) {
@@ -172,7 +174,7 @@ function addCountry(
     wrap.textContent = label;
     const input = document.createElement('input');
     input.dataset.field = field;
-    input.value = country[field];
+    input.value = String(country[field] ?? '');
     input.placeholder = placeholder;
     if (field === 'code') input.maxLength = 16;
     wrap.append(input);
@@ -238,6 +240,12 @@ function show() {
   dirty = false;
   shownEnvironment = $('environment').value;
   const e = selected();
+  $('akamaiMode').value = e?.akamai?.mode || '';
+  $('akamaiMethod').value = e?.akamai?.method || 'invalidate';
+  $('akamaiNetwork').value = e?.akamai?.network || 'staging';
+  $('akamaiHost').value = e?.akamai?.host || '';
+  for (const field of credentialFields)
+    $(field).value = e?.akamai?.[field] || '';
   $('emptyEnvironments').hidden = !!e;
   if (!e) {
     for (const field of ['previewUrl', 'previewEdgeKey', 'previewPurgeKey'])
@@ -379,6 +387,17 @@ $('save').addEventListener('click', async () => {
       name = $('environmentName').value.trim(),
       e = draft.environments.find((e) => e.name === originalName);
     e.name = name;
+    if ($('akamaiMode').value)
+      e.akamai = {
+        mode: $('akamaiMode').value,
+        network: $('akamaiNetwork').value,
+        method: $('akamaiMethod').value,
+        host: $('akamaiHost').value.trim().toLowerCase(),
+        ...Object.fromEntries(
+          credentialFields.map((field) => [field, $(field).value.trim()]),
+        ),
+      };
+    else delete e.akamai;
     e.cdnMode = $('cdnMode')?.value || e.cdnMode || 'byo';
     e.publishUrl = $('publishUrl').value.trim();
     for (const field of ['previewUrl', 'previewEdgeKey', 'previewPurgeKey'])
@@ -535,17 +554,7 @@ $('clearSecrets').addEventListener('click', async () => {
   if (busy || !config || !canDiscard()) return;
   buttonLock(true);
   try {
-    const cleared = validateConfig({
-      ...config,
-      environments: config.environments.map((e) => ({
-        ...e,
-        edgeKey: '',
-        purgeKey: '',
-        previewEdgeKey: '',
-        previewPurgeKey: '',
-      })),
-    });
-    const next = workspace.programs ? exportConfiguration(workspace) : cleared;
+    const next = exportConfiguration(workspace || config);
     await persistConfig(next, true, true);
     config = programConfig(next, programId);
     secrets = await loadSecrets(config, programId === 'default');

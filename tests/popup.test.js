@@ -42,6 +42,7 @@ async function setup({
   confirmFullPurge = confirmPurge,
   fullPurgeEnabled = true,
   prodFullPurgeEnabled = false,
+  akamaiMode,
 } = {}) {
   const ids = [
     'program',
@@ -60,6 +61,8 @@ async function setup({
     'publish',
     'purge',
     'purgeAll',
+    'akamaiPage',
+    'akamaiAll',
     'sendPurge',
     'cancelPurge',
     'options',
@@ -70,6 +73,8 @@ async function setup({
     'publish',
     'purge',
     'purgeAll',
+    'akamaiPage',
+    'akamaiAll',
     'sendPurge',
     'cancelPurge',
     'options',
@@ -113,6 +118,14 @@ async function setup({
       },
     ],
   };
+  if (akamaiMode) {
+    config.environments[0].akamai = {
+      mode: akamaiMode,
+      host: 'akab-example.luna.akamaiapis.net',
+      network: 'staging',
+    };
+    config.environments[0].countries[1].cpCode = 123456;
+  }
   if (standard) {
     config.environments[0].cdnMode = 'standard';
     config.environments[0].publishUrl = '';
@@ -538,4 +551,56 @@ test('Preview ingress restores remembered preview mapping', async () => {
   assert.equal(elements.country.value, 'US@preview');
   assert.equal(elements.country.disabled, true);
   assert.match(elements.publish.textContent, /preview/);
+});
+
+test('Separate Akamai controls and linked confirmations carry the displayed CP code', async () => {
+  for (const mode of ['linked', 'separate']) {
+    const { elements, calls } = await setup({
+      akamaiMode: mode,
+      confirmFullPurge: true,
+    });
+    const separate = mode === 'separate';
+    assert.equal(elements.akamaiAll.hidden, !separate);
+    await elements[separate ? 'akamaiAll' : 'purgeAll'].listeners.click();
+    assert.match(elements.purgeTarget.textContent, /CP code 123456/);
+    elements.confirmed.checked = true;
+    await elements.sendPurge.listeners.click();
+    await new Promise((resolve) => setImmediate(resolve));
+    const message = calls.at(-1);
+    assert.equal(message.confirmation, 'all');
+    assert.equal(message.provider, separate ? 'akamai' : undefined);
+    assert.deepEqual(JSON.parse(message.expectedAkamai), [
+      mode,
+      'akab-example.luna.akamaiapis.net',
+      'staging',
+      'invalidate',
+      123456,
+    ]);
+  }
+});
+
+test('Mappings without a CP code allow Akamai page purges and Fastly-only full purges', async () => {
+  for (const akamaiMode of ['linked', 'separate']) {
+    const { elements, calls } = await setup({
+      akamaiMode,
+      url: 'https://gb.example.invalid/page',
+    });
+    const separate = akamaiMode === 'separate';
+    assert.equal(elements.akamaiPage.hidden, !separate);
+    assert.equal(elements.akamaiAll.hidden, true);
+    const button = elements[separate ? 'akamaiPage' : 'purge'];
+    assert.equal(button.disabled, false);
+    assert.match(button.textContent, /Akamai/);
+    await button.listeners.click();
+    assert.equal(calls.at(-1).action, 'purge');
+    assert.equal(
+      JSON.parse(calls.at(-1).expectedAkamai).at(-1),
+      'https://gb.example.invalid/page',
+    );
+    assert.equal(elements.purgeAll.disabled, false);
+    assert.doesNotMatch(elements.purgeAll.textContent, /Akamai/);
+    await elements.purgeAll.listeners.click();
+    assert.equal(calls.at(-1).action, 'purgeAll');
+    assert.equal(calls.at(-1).expectedAkamai, undefined);
+  }
 });
