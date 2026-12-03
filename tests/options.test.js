@@ -46,6 +46,13 @@ class Element {
 let instance = 0;
 async function setup({ savedConfig = defaults() } = {}) {
   const ids = [
+    'akamaiMode',
+    'akamaiNetwork',
+    'akamaiMethod',
+    'akamaiHost',
+    'clientToken',
+    'accessToken',
+    'clientSecret',
     'previewUrl',
     'previewEdgeKey',
     'previewPurgeKey',
@@ -622,4 +629,33 @@ test('Preview settings and mapping service survive saving and duplication exclud
   const copy = h.local.config.programs[1].environments[0];
   assert.equal(copy.previewEdgeKey, '');
   assert.equal(copy.previewPurgeKey, '');
+});
+
+test('Settings saves Akamai credentials and numeric domain mapping and clears the credentials', async () => {
+  const h = await setup();
+  const inputs = h.elements;
+  inputs.akamaiMode.value = 'linked';
+  inputs.akamaiNetwork.value = 'staging';
+  inputs.akamaiMethod.value = 'delete';
+  inputs.akamaiHost.value = 'akab-example.luna.akamaiapis.net';
+  inputs.clientToken.value = 'client';
+  inputs.accessToken.value = 'access';
+  inputs.clientSecret.value = 'secret';
+  await inputs.addCountry.click();
+  const row = inputs.countries.children.at(-1);
+  const fields = Object.fromEntries(
+    row.querySelectorAll('input').map((input) => [input.dataset.field, input]),
+  );
+  fields.code.value = 'IT';
+  fields.publicBaseUrl.value = 'https://it.example.invalid/';
+  fields.cpCode.value = '123';
+  inputs.publishUrl.value = 'https://publish.example.invalid/';
+  await inputs.save.click();
+  const env = h.local.config.environments[0];
+  assert.equal(env.akamai.clientSecret, 'secret');
+  assert.equal(env.akamai.method, 'delete');
+  assert.equal(env.countries.at(-1).cpCode, 123);
+  await inputs.clearSecrets.click();
+  assert.equal(h.local.config.environments[0].akamai.clientSecret, '');
+  assert.equal(h.local.config.environments[0].countries.at(-1).cpCode, 123);
 });

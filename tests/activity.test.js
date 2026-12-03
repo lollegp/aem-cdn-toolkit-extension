@@ -35,6 +35,7 @@ async function setup(records = []) {
       'activityStatus',
       'historySearch',
       'historyState',
+      'historyProvider',
       'historyProgram',
     ].map((id) => [id, new Element()]),
   );
@@ -54,7 +55,10 @@ async function setup(records = []) {
     },
     storage: {
       local: {
-        get: async () => ({ purgeHistory: state.records }),
+        get: async () => ({
+          purgeHistory: state.records,
+          akamaiHistory: state.akamaiHistory,
+        }),
         remove: async (key) => {
           assert.equal(key, 'purgeHistory');
           state.records = [];
@@ -237,4 +241,29 @@ test('Activity displays response bodies as expandable literal text', async () =>
   assert.equal(response.children[0].textContent, 'Response body');
   assert.equal(response.children[1].tag, 'pre');
   assert.equal(response.children[1].textContent, '<script>literal</script>');
+});
+
+test('Selecting the Akamai report reads its own history and network', async () => {
+  const { elements, state } = await setup();
+  state.akamaiHistory = [
+    {
+      environment: 'DEV',
+      country: 'US',
+      state: 'accepted',
+      scope: 'all',
+      target: 'CP code 123',
+      network: 'staging',
+      startedAt: new Date().toISOString(),
+    },
+  ];
+  elements.historyProvider.value = 'akamai';
+  await elements.historyProvider.listeners.change();
+  assert.match(elements.history.textContent, /CP code 123/);
+  elements.historyState.value = 'succeeded';
+  await elements.historyState.listeners.change();
+  assert.match(elements.history.textContent, /OK \(request accepted\)/);
+  assert.match(elements.history.textContent, /staging/);
+  elements.historyProvider.value = 'fastly';
+  await elements.historyProvider.listeners.change();
+  assert.match(elements.history.textContent, /No purge requests/);
 });

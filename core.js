@@ -1,3 +1,4 @@
+import { credentialFields, validateAkamai } from './akamai.js';
 export function createEnvironment(name) {
   return {
     name,
@@ -418,7 +419,16 @@ export function validateConfig(input) {
         !/^[\x21-\x7e]+$/.test(p)
       )
         throw new Error('Invalid publish path prefix.');
+      const cpCode = c.cpCode === '' ? undefined : c.cpCode;
+      if (
+        cpCode !== undefined &&
+        (!['number', 'string'].includes(typeof cpCode) ||
+          !/^[1-9]\d*$/.test(String(cpCode)) ||
+          !Number.isSafeInteger(Number(cpCode)))
+      )
+        throw new Error('Akamai CP code must be a positive integer.');
       return {
+        ...(cpCode !== undefined ? { cpCode: Number(cpCode) } : {}),
         code: c.code,
         ...(service === 'preview' ? { service } : {}),
         publicBaseUrl: u.href,
@@ -442,6 +452,7 @@ export function validateConfig(input) {
     );
     return {
       name,
+      ...(e.akamai !== undefined ? { akamai: validateAkamai(e.akamai) } : {}),
       cdnMode,
       publishUrl,
       previewUrl,
@@ -563,6 +574,8 @@ export function exportConfiguration(config, includeKeys = false) {
     for (const env of programList(exported).flatMap(
       (program) => program.environments,
     )) {
+      if (env.akamai)
+        for (const field of credentialFields) env.akamai[field] = '';
       env.edgeKey = '';
       env.purgeKey = '';
       env.previewEdgeKey = '';

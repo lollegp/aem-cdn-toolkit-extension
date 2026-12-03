@@ -7,6 +7,7 @@ behavior; release numbers and test totals are intentionally not duplicated here.
 
 - `manifest.json`: Chrome baseline, permissions, worker, popup, options page,
   icons, content security policy and spanning Incognito mode.
+- `akamai.js`: EdgeGrid signing with Web Crypto, public URL and CP code targets, and API configuration validation.
 - `core.js`: pure configuration validation/migration, program projections,
   environment defaults, HTTPS/path matching, publish URL resolution, request
   headers, purge policies, permission origins and response interpretation.
@@ -69,7 +70,7 @@ Country mappings contain `code`, `publicBaseUrl` and `publishPathPrefix`.
 - `config`: validated version 2 or 3 configuration, including saved keys.
 - `selectedProgram`: last Settings selection, not the URL detection authority.
 - `themePreference`: `system`, `light` or `dark`; missing/invalid means System.
-- `purgeHistory`: up to 100 latest regular-browsing requests.
+- `purgeHistory` and `akamaiHistory`: separate 100-record histories and clearing epochs for Fastly and Akamai.
 
 `chrome.storage.session` holds temporary `publishTabs` and legacy `secrets`.
 `loadSecrets` expects a single-program projection. Legacy environment-name

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.0 — 2026-12-03
+
+- Configure optional Akamai Fast Purge per environment with EdgeGrid credentials, staging or production network, and the Invalidate or Delete method.
+- Purge the mapped public URL independently or after a successful Fastly purge. Page requests work without a CP code. Full Akamai requests use the CP code on the selected mapping. Without one, the full action runs only on Fastly.
+- Inspect separate reports for Fastly and Akamai. An accepted Akamai request appears as OK. Failed or inconclusive HTTP responses include a bounded diagnostic preview.
+- Existing configurations keep their Fastly behavior. Key-free exports and program duplication exclude EdgeGrid credentials.
+
 ## 2.8.0 — 2026-10-28
 
 ### Added

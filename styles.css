@@ -385,7 +385,7 @@ textarea {
 }
 .country-row {
   display: grid;
-  grid-template-columns: 80px minmax(0, 2fr) minmax(0, 1fr) 120px auto;
+  grid-template-columns: 70px 100px minmax(0, 2fr) minmax(0, 1fr) 90px auto;
   gap: 10px;
   align-items: end;
   border-bottom: 1px solid var(--border);
@@ -463,6 +463,13 @@ textarea {
 #environmentStatus:empty,
 #importStatus:empty {
   display: none;
+}
+#status[data-state='succeeded'] {
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--success);
+  background: var(--notice);
+  color: var(--success);
+  font-weight: 600;
 }
 [data-error='true'] {
   color: var(--danger);

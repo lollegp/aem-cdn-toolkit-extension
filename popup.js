@@ -1,4 +1,9 @@
 import {
+  akamaiModeForMapping,
+  akamaiTarget,
+  akamaiExpectation,
+} from './akamai.js';
+import {
   matchPublicCountry,
   mappingId,
   programList,
@@ -22,6 +27,7 @@ let config,
 function status(text, error = false) {
   $('status').textContent = text;
   $('status').dataset.error = error;
+  delete $('status').dataset.state;
 }
 function selected() {
   return config?.environments.find((e) => e.name === $('environment').value);
@@ -39,11 +45,11 @@ function controls() {
   document
     .querySelectorAll('button,select')
     .forEach((el) => (el.disabled = busy));
-  let actionable = false;
+  let resolved;
   try {
-    page();
-    actionable = true;
+    resolved = page();
   } catch {}
+  const actionable = Boolean(resolved);
   for (const id of ['bypass', 'publish', 'purge', 'purgeAll', 'sendPurge'])
     $(id).disabled = busy || !actionable;
   $('options').disabled = false;
@@ -52,15 +58,36 @@ function controls() {
     policy = purgePolicy(env);
   $('publish').hidden = env?.cdnMode === 'standard';
   $('publish').disabled = busy || !actionable || env?.cdnMode === 'standard';
-  let service = 'publish';
-  try {
-    service = page().service || 'publish';
-  } catch {}
+  const service = resolved?.service || 'publish';
   $('publish').textContent =
     env?.publishOpenMode === 'window'
       ? 'Open ' + service + ' in new window'
       : 'Open ' + service + ' in new tab';
   $('purgeAll').textContent = 'Purge entire ' + service + ' service';
+  const pageMode = akamaiModeForMapping(env, resolved?.country, 'page');
+  const fullMode = akamaiModeForMapping(env, resolved?.country, 'all');
+  const cpCode = resolved?.country.cpCode;
+  $('akamaiPage').hidden = pageMode !== 'separate';
+  $('akamaiAll').hidden = fullMode !== 'separate' || !policy.fullPurgeEnabled;
+  $('akamaiPage').disabled = busy || pageMode !== 'separate';
+  $('akamaiAll').disabled =
+    busy || fullMode !== 'separate' || !policy.fullPurgeEnabled;
+  const verb = env?.akamai?.method === 'delete' ? 'Delete' : 'Invalidate';
+  $('akamaiPage').textContent = verb + ' cached page on Akamai';
+  $('akamaiAll').textContent = cpCode
+    ? verb + ' cache for Akamai CP code ' + cpCode
+    : 'Configure CP code for full Akamai purge';
+  $('purge').textContent =
+    pageMode === 'linked'
+      ? 'Purge page on Fastly + Akamai (' + env.akamai.method + ')'
+      : env?.akamai
+      ? 'Purge page on Fastly'
+      : 'Purge current page';
+  if (env?.akamai)
+    $('purgeAll').textContent +=
+      fullMode === 'linked'
+        ? ' + Akamai CP code ' + cpCode + ' (' + env.akamai.method + ')'
+        : ' on Fastly';
   $('purgeAll').hidden = !policy.fullPurgeEnabled;
   $('purgeAll').disabled = busy || !actionable || !policy.fullPurgeEnabled;
   $('bulkHint').textContent = !env
@@ -146,7 +173,7 @@ async function latest() {
       r.environment === $('environment').value,
   );
   $('latest').textContent = r
-    ? 'Latest purge: ' +
+    ? 'Latest Fastly purge: ' +
       r.state.toUpperCase() +
       ' · ' +
       r.scope +
@@ -155,7 +182,7 @@ async function latest() {
       (r.httpStatus ? ' · HTTP ' + r.httpStatus : '')
     : '';
 }
-async function run(action) {
+async function run(action, provider) {
   if (busy) return;
   if (action === 'publish' && selected()?.cdnMode === 'standard') {
     status(
@@ -174,12 +201,18 @@ async function run(action) {
         expectedForwardedHost: p.forwardedHost,
       };
     if (['purge', 'purgeAll'].includes(action)) {
-      const request = purgeRequest(
-        selected(),
-        p,
-        action === 'purgeAll' ? 'all' : 'page',
-      );
+      const scope = action === 'purgeAll' ? 'all' : 'page';
+      const request = purgeRequest(selected(), p, scope);
       expectedAction = {
+        ...(provider === 'akamai' ||
+        akamaiModeForMapping(selected(), p.country, scope) === 'linked'
+          ? {
+              expectedAkamai: akamaiExpectation(
+                selected().akamai,
+                akamaiTarget(selected(), p, scope),
+              ),
+            }
+          : {}),
         expectedTarget: request.url,
         expectedMode: request.mode,
         expectedForwardedHost: p.forwardedHost,
@@ -206,11 +239,19 @@ async function run(action) {
   try {
     if (
       action !== 'bypass' &&
-      !(await chrome.permissions.request({ origins: permissionOrigins(env) }))
+      !(await chrome.permissions.request({
+        origins: [
+          ...permissionOrigins(env),
+          ...(expectedAction?.expectedAkamai
+            ? ['https://' + env.akamai.host + '/*']
+            : []),
+        ],
+      }))
     )
       throw new Error('Domain access was not granted.');
     const r = await chrome.runtime.sendMessage({
       action,
+      provider,
       program: programId,
       environment: env.name,
       service:
@@ -224,6 +265,8 @@ async function run(action) {
     });
     if (!r?.ok) throw new Error(r?.text || 'Operation failed.');
     status(r.text);
+    if (r.record?.provider === 'akamai' && r.record.state === 'accepted')
+      $('status').dataset.state = 'succeeded';
     $('confirm').hidden = true;
     pendingAction = undefined;
     if (action === 'bypass') {
@@ -239,13 +282,13 @@ async function run(action) {
     controls();
   }
 }
-function confirmPurge(action) {
+function confirmPurge(action, provider) {
   try {
     const env = selected();
     const scope = action === 'purgeAll' ? 'all' : 'page';
     const p = page(),
       request = purgeRequest(env, p, scope);
-    pendingAction = action;
+    pendingAction = { action, provider };
     $('purgeTarget').textContent =
       'Program: ' +
       programList(workspace).find((program) => program.id === programId).name +
@@ -264,6 +307,24 @@ function confirmPurge(action) {
         : '\nCDN setup: Standard Adobe CDN') +
       '\nMode: ' +
       request.mode;
+    if (
+      provider === 'akamai' ||
+      akamaiModeForMapping(env, p.country, scope) === 'linked'
+    ) {
+      const target = akamaiTarget(env, p, scope);
+      const detail =
+        'Akamai ' +
+        env.akamai.network +
+        ' · ' +
+        env.akamai.method +
+        ' ' +
+        (scope === 'all' ? 'all content sharing CP code ' : '') +
+        target;
+      if (provider === 'akamai')
+        $('purgeTarget').textContent =
+          env.name + ' · ' + p.country.code + '\n' + detail;
+      else $('purgeTarget').textContent += '\n' + detail;
+    }
     $('confirmed').checked = false;
     $('confirm').hidden = false;
     status('Review the environment and purge scope before sending.');
@@ -271,7 +332,7 @@ function confirmPurge(action) {
     status(error.message, true);
   }
 }
-function requestPurge(action) {
+function requestPurge(action, provider) {
   if (busy) return;
   if (
     requiresPurgeConfirmation(
@@ -279,8 +340,8 @@ function requestPurge(action) {
       action === 'purgeAll' ? 'all' : 'page',
     )
   )
-    return confirmPurge(action);
-  return run(action);
+    return confirmPurge(action, provider);
+  return run(action, provider);
 }
 $('environment').addEventListener('change', () => {
   updateEnvironment();
@@ -294,13 +355,19 @@ $('bypass').addEventListener('click', () => run('bypass'));
 $('publish').addEventListener('click', () => run('publish'));
 $('purge').addEventListener('click', () => requestPurge('purge'));
 $('purgeAll').addEventListener('click', () => requestPurge('purgeAll'));
+$('akamaiPage').addEventListener('click', () =>
+  requestPurge('purge', 'akamai'),
+);
+$('akamaiAll').addEventListener('click', () =>
+  requestPurge('purgeAll', 'akamai'),
+);
 $('sendPurge').addEventListener('click', () => {
   if (!pendingAction || busy) return;
   if (!$('confirmed').checked) {
     status('Confirm the purge request first.', true);
     return;
   }
-  run(pendingAction);
+  run(pendingAction.action, pendingAction.provider);
 });
 $('cancelPurge').addEventListener('click', () => {
   $('confirm').hidden = true;
@@ -416,7 +483,7 @@ try {
     status('Multiple programs or environments match. Select the correct one.');
 } catch (error) {
   status(error.message, true);
-  ['bypass', 'publish', 'purge', 'purgeAll'].forEach(
+  ['bypass', 'publish', 'purge', 'purgeAll', 'akamaiPage', 'akamaiAll'].forEach(
     (id) => ($(id).disabled = true),
   );
 }

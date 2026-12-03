@@ -43,6 +43,7 @@
       <p class="hint match-status" id="match"></p>
       <p class="hint" id="forwardedHost"></p>
       <div class="page-actions">
+        <button id="akamaiPage" hidden>Invalidate page on Akamai</button>
         <button id="purge">Purge current page</button
         ><button id="publish" class="secondary">Open AEM publish</button
         ><button id="bypass" class="secondary">
@@ -52,6 +53,9 @@
       <div class="bulk-actions">
         <button id="purgeAll" class="danger-outline">
           Purge entire environment
+        </button>
+        <button id="akamaiAll" class="danger-outline" hidden>
+          Invalidate Akamai CP code
         </button>
         <p class="hint" id="bulkHint"></p>
       </div>

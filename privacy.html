@@ -29,7 +29,7 @@
       <p class="eyebrow">YOUR DATA</p>
       <h1>Privacy policy</h1>
       <p>
-        Effective October 28, 2026. This policy describes AEM CDN Toolkit 2.8.0,
+        December 3, 2026. This policy describes AEM CDN Toolkit 2.9.0,
         maintained by the owner of the
         <a
           href="https://github.com/lollegp/aem-cdn-toolkit-extension"
@@ -58,12 +58,13 @@
           Chrome browsing history or read page content.
         </li>
         <li>
-          <strong>Activity:</strong> up to 100 purge records are stored locally,
-          including time, program, environment, country, service, target origin
-          and path, mode, result and request IDs. New target URL fields omit
-          query strings and fragments; response previews may contain other
-          information returned by the service. Records created by older versions
-          may contain query strings; use Clear activity to remove them.
+          <strong>Activity:</strong> up to 100 purge records per provider are
+          stored locally, including time, program, environment, country,
+          service, target origin and path, mode, result and request IDs. New
+          target URL fields omit query strings and fragments; response previews
+          may contain other information returned by the service. Records created
+          by older versions may contain query strings; use Clear activity to
+          remove them.
         </li>
         <li>
           <strong>Session state:</strong> publish-tab context and scoped
@@ -140,15 +141,24 @@
         identifies that service. Key export, clearing and Incognito exclusions
         apply to both services.
       </p>
+      <p>
+        Optional Akamai Fast Purge stores the configured API hostname, network,
+        CP codes and EdgeGrid credentials locally. The extension sends the
+        public URL or CP code and signed authorization to the configured Akamai
+        API host. The client secret stays in the browser during requests. Akamai
+        activity stores the request ID, network, target without query parameters
+        and status. Failed or inconclusive HTTP responses can include a response
+        preview with known credentials redacted.
+      </p>
       <h2>Retention and deletion</h2>
       <p>
         Configuration remains until you edit, reset it, or uninstall the
         extension. Reset configuration clears programs, environments, keys and
         publish session state but keeps activity. Clear saved keys removes keys
-        and active header rules while retaining mappings. Clear activity deletes
-        local purge history. Closing a publish tab removes its associated header
-        rule and context. Uninstalling removes extension storage; files you
-        exported remain wherever you saved them.
+        and active header rules while retaining mappings. Clear selected report
+        deletes local activity for that provider. Closing a publish tab removes
+        its associated header rule and context. Uninstalling removes extension
+        storage; files you exported remain wherever you saved them.
       </p>
       <h2>Use limitations and third parties</h2>
       <p>

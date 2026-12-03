@@ -42,7 +42,7 @@ Select **CDN setup** per environment:
 
 Existing configurations without `cdnMode` default to `byo`. JSON import/export preserves the per-environment `cdnMode` field (`standard` or `byo`). Saving Standard clears the saved publish origin and edge key; re-enter them if switching back to BYO. Changing setup invalidates active publish context/header rules.
 
-Standard full purge targets the selected public origin with `X-AEM-Purge: all`, but its effect is the entire associated AEM service, including other domains/countries. It is not a domain-only purge. Both setups purge Adobe CDN, not Dispatcher or a separate customer CDN.
+Standard full purge targets the selected public origin with `X-AEM-Purge: all`, but its effect is the entire associated AEM service, including other domains/countries. It is not a domain-only purge. Both setups target Adobe CDN. An environment can also enable Akamai Fast Purge.
 
 Adobe confirms that purge targets may use any domain associated with the AEM service, with a purge key. The additional edge-key/forwarded-host headers apply to customer-managed CDN integration. The public domain must actually route to the intended Adobe CDN service; Cloud Manager domain configuration and DNS must be in place.
 
@@ -232,9 +232,9 @@ Availability and both confirmation settings are independent for each environment
 
 ## Purge activity and console
 
-The popup has separate **Settings** and **Purge activity** buttons. They open the corresponding tab within the same options page (`options.html#settings` or `options.html#activity`). The tabs support arrow-key navigation and direct links. The Settings tab contains configuration controls; the Purge activity tab has its own **Refresh activity** and **Clear activity** actions. Activity remains accessible if the configuration fails to load.
+The popup has separate **Settings** and **Purge activity** buttons. They open the corresponding tab within the same options page (`options.html#settings` or `options.html#activity`). The tabs support arrow-key navigation and direct links. The Settings tab contains configuration controls; the Purge activity tab has its own **Refresh activity** and **Clear selected report** actions. Activity remains accessible if the configuration fails to load.
 
-Open **Purge activity** to see the latest 100 requests. The list updates when new results arrive and retains:
+Open **Purge activity** to see the latest 100 requests for the selected provider. The list updates when new results arrive and retains:
 
 1. Start and finish timestamps.
 2. Environment and country.
@@ -255,7 +255,7 @@ These states describe the API response. The extension does not poll a separate C
 
 Requests time out after 25 seconds and are never retried automatically. Only one purge at a time can run per environment in the active worker. Verify the result before retrying an unknown outcome, because the provider might already have processed the request.
 
-Use **Purge activity** to inspect request results and clear local history. New records store the target origin and path without query strings or fragments. Older records may contain query strings; clear activity to remove them. Credentials and raw response bodies are not included in activity records.
+Use **Purge activity** to inspect request results and clear local history. New records store the target origin and path without query strings or fragments. Older records may contain query strings; clear activity to remove them. HTTP response previews are bounded and redact known credentials.
 
 ## Random cache parameter
 
@@ -271,7 +271,7 @@ Imports can contain environment keys. Exports omit keys by default; select Inclu
 
 The extension requests `activeTab`, `storage` and `declarativeNetRequestWithHostAccess`, with optional HTTPS host access. There are no content scripts or remote scripts. HTTP and redirecting purge endpoints are unsupported.
 
-This integration purges the Adobe AEM CDN. It does not purge a separate customer CDN, and it does not invalidate the Dispatcher cache. Ensure that the Dispatcher can supply updated content before purging the Adobe CDN.
+Adobe CDN and optional Akamai purges operate independently of the Dispatcher cache. Ensure that the Dispatcher can supply updated content before purging the Adobe CDN.
 
 ## Tests and validation
 
@@ -299,7 +299,7 @@ The PNG icons are packaged with the extension and require no build step. When up
 
 ## Release package and website
 
-Run `npm run package` to verify the project and build `dist/aem-cdn-toolkit-2.8.0.zip`. The builder uses an explicit file list, requires empty release configuration, checks permissions and module inclusion, verifies ZIP contents byte-for-byte, and writes a SHA-256 checksum. It also builds `dist/site` for GitHub Pages. Python 3 is required; no Python packages are needed.
+Run `npm run package` to verify the project and build `dist/aem-cdn-toolkit-2.9.0.zip`. The builder uses an explicit file list, requires empty release configuration, checks permissions and module inclusion, verifies ZIP contents byte-for-byte, and writes a SHA-256 checksum. It also builds `dist/site` for GitHub Pages. Python 3 is required; no Python packages are needed.
 
 The bundled [help page](../help.html) and [privacy policy](../privacy.html) also form the public site at https://lollegp.github.io/aem-cdn-toolkit-extension/.
 
@@ -327,3 +327,13 @@ Configuration writes are serialized in the background worker and compare the exp
 ### Response logs
 
 New purge activity includes an expandable **Response body** preview for successful and failed HTTP responses. JSON is formatted; text/HTML is displayed literally. Previews are limited to 16 KiB of response input. Oversized streamed bodies and incomplete or invalid JSON are omitted to avoid exposing partially redacted credentials. Incomplete HTTP success responses have an unknown purge outcome. Known request keys and JSON credential fields are redacted. Empty or unreadable bodies are identified. Existing records have no retroactive response body. Incognito responses are never persisted. Response previews are diagnostic data from your configured service; clear activity to delete them.
+
+## Akamai Fast Purge
+
+In Settings, select the program and environment. Under **Akamai Fast Purge**, choose separate buttons or **Run after successful Fastly purge**. Enter the EdgeGrid hostname, client token, access token and client secret for a client with Fast Purge access. Choose the Akamai network and purge method. **Invalidate** (default) marks cached content for revalidation. **Delete** removes cached objects and can increase origin traffic as they are requested again. The method applies to URL and CP code requests in both control modes. New setups start on staging. Save the environment and grant access to the API hostname when prompted by the popup.
+
+A mapping without a CP code uses only Fastly for full purges. Akamai page purge works with or without a CP code and uses the mapped public URL, including its query parameters except the configured cache-busting parameter. Full purge requires full purge enabled and a positive CP code on the selected domain mapping. The selected method affects every object sharing the code, including objects on other domains. The Fastly full action still covers the selected service.
+
+Linked mode sends the Akamai request only after Fastly returns a successful HTTP response with application status `ok`. For an independent request, select separate buttons. The same confirmation settings apply to both providers. In **Purge activity**, select the Akamai report to see network, target, HTTP status and provider request ID. Akamai acceptance appears as a green OK and matches the Succeeded filter. It means Akamai queued the request. Each provider keeps its latest 100 requests and can be cleared independently. Incognito requests are excluded.
+
+For a new failed or inconclusive Akamai HTTP response, expand **Response body** in the Akamai report to inspect the provider message and support ID when available. Diagnostics are automatic. If there is no HTTP response, inspect the extension service worker in Chrome DevTools and filter the Network panel by `ccu/v3`.

@@ -317,6 +317,62 @@
             </p>
           </section>
           <section class="card">
+            <h2>Akamai Fast Purge</h2>
+            <div class="grid">
+              <label
+                >Purge controls<select id="akamaiMode">
+                  <option value="">Off</option>
+                  <option value="linked">
+                    Run after successful Fastly purge
+                  </option>
+                  <option value="separate">Separate Akamai buttons</option>
+                </select></label
+              >
+              <label
+                >EdgeGrid API hostname<input
+                  id="akamaiHost"
+                  placeholder="akab-….luna.akamaiapis.net"
+              /></label>
+              <label
+                >Purge method<select id="akamaiMethod">
+                  <option value="invalidate">
+                    Invalidate — revalidate cached content
+                  </option>
+                  <option value="delete">Delete — remove cached content</option>
+                </select></label
+              >
+              <label
+                >Network<select id="akamaiNetwork">
+                  <option value="staging">Staging</option>
+                  <option value="production">Production</option>
+                </select></label
+              >
+              <label
+                >Client token<input
+                  type="password"
+                  id="clientToken"
+                  autocomplete="off"
+              /></label>
+              <label
+                >Access token<input
+                  type="password"
+                  id="accessToken"
+                  autocomplete="off"
+              /></label>
+              <label
+                >Client secret<input
+                  type="password"
+                  id="clientSecret"
+                  autocomplete="off"
+              /></label>
+            </div>
+            <p class="hint">
+              Page purges use the public URL. Set a CP code to include Akamai in
+              full purges for this mapping. Full Akamai purges affect all
+              content sharing that code.
+            </p>
+          </section>
+          <section class="card">
             <div class="card-heading">
               <span class="step">4</span>
               <div>
@@ -437,17 +493,24 @@
           <div>
             <h1>Purge activity</h1>
             <p class="muted">
-              The latest 100 requests, stored only in this browser.
+              The latest 100 requests per provider, stored in this browser.
             </p>
           </div>
           <div class="actions">
             <button id="refreshHistory" class="secondary">Refresh</button
             ><button id="clearHistory" class="danger-outline">
-              Clear activity
+              Clear selected report
             </button>
           </div>
         </div>
         <div class="grid activity-filters">
+          <div>
+            <label for="historyProvider">Provider report</label
+            ><select id="historyProvider">
+              <option value="fastly">Fastly (Adobe CDN)</option>
+              <option value="akamai">Akamai</option>
+            </select>
+          </div>
           <div>
             <label for="historyProgram">Program</label>
             <select id="historyProgram">
@@ -467,7 +530,6 @@
             ><select id="historyState">
               <option value="">All statuses</option>
               <option value="succeeded">Succeeded</option>
-              <option value="accepted">Accepted</option>
               <option value="failed">Failed</option>
               <option value="pending">Pending</option>
               <option value="unknown">Unknown</option>

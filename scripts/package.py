@@ -20,7 +20,7 @@ assert not manifest.get('web_accessible_resources'), 'Unexpected exposed resourc
 assert manifest['version'] == json.loads((ROOT / 'package.json').read_text())['version']
 files = [
     'manifest.json', 'config.json', 'activation.js', 'activity.js', 'background.js',
-    'core.js', 'storage.js', 'sections.js', 'options.js', 'options.html',
+    'akamai.js', 'core.js', 'storage.js', 'sections.js', 'options.js', 'options.html',
     'theme.js', 'popup.js', 'popup.html', 'styles.css', 'help.html', 'privacy.html', 'site.css',
 ]
 presentation_assets = [

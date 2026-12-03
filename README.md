@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Your environments. Your page. One toolkit.</strong></p>
 <p align="center">Manage Adobe AEM CDN cache and authenticated publish access without leaving your browser.</p>
-<p align="center"><strong>Chrome 120+</strong> &nbsp; · &nbsp; Manifest V3 &nbsp; · &nbsp; v2.8.0 &nbsp; · &nbsp; No runtime dependencies</p>
+<p align="center"><strong>Chrome 120+</strong> &nbsp; · &nbsp; Manifest V3 &nbsp; · &nbsp; v2.9.0 &nbsp; · &nbsp; No runtime dependencies</p>
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/aem-cdn-toolkit/jjmekemjgldpgpkmhcgbaejhalplafkd">Add to Chrome</a> &nbsp; / &nbsp;
@@ -20,6 +20,8 @@
 
 _Promotional artwork and interface previews use example environments. They illustrate the workflow; the installed interface may differ._
 
+Optional Akamai Fast Purge invalidates or deletes cached content for the mapped page or CP code, independently or after a successful Fastly purge. Select the Akamai report in Purge activity. [Setup instructions](docs/USAGE.md#akamai-fast-purge).
+
 ## Less switching. More doing.
 
 Open a configured public page, select its environment and country, and act from the Chrome toolbar. Keep publish access, CDN actions and request history together.
@@ -30,12 +32,12 @@ Open a configured public page, select its environment and country, and act from 
 | Inspect publish            | Open an authenticated publish tab or window with scoped edge-key and forwarded-host headers.          |
 | Work across sites          | Create named environments and map multiple countries and public path prefixes to each publish origin. |
 | Try a fresh URL            | Add a configurable random cache parameter while preserving other query parameters.                    |
-| Check what happened        | Search and filter the latest 100 purge requests, including outcomes and request IDs.                  |
+| Check what happened        | Search and filter the latest 100 requests per provider, including outcomes and request IDs.           |
 | Manage broader changes     | Enable full-service purge explicitly, with separate page and full-purge confirmation settings.        |
 
 A green toolbar dot identifies a configured domain. It does not confirm credentials or CDN connectivity.
 
-See [2.8.0 release notes](CHANGELOG.md) and the [store submission guide](docs/store/RELEASE.md).
+See [2.9.0 release notes](CHANGELOG.md) and the [store submission guide](docs/store/RELEASE.md).
 
 ## Standard and BYO CDN setups
 
@@ -73,7 +75,7 @@ Name and reorder environments, map public sites to publish paths, and choose cre
 
 ### 03 / Keep the result in view
 
-Review recent requests by environment, country, path and outcome. An accepted request is distinct from a confirmed successful response; unknown outcomes need checking before a retry.
+Review recent requests by environment, country, path and outcome. Akamai reports OK when it accepts a request. Verify unknown outcomes before retrying.
 
 ![Version 2.8.0 activity with program filters and response details](docs/imgs/release-2.8.0/activity-1280x800.png)
 
@@ -109,7 +111,7 @@ In `chrome://extensions`, open **AEM CDN Toolkit → Details → Allow in Incogn
 - Exports omit keys by default. Saved keys are plaintext in extension storage, not an encrypted vault.
 - Reset removes configuration and keys; activity has its own clear control. New activity records omit query strings and fragments.
 
-Purge requests send your configured keys directly to your AEM publish service. Full purge covers the entire selected AEM service, including its countries. This tool does not purge a separate customer CDN or invalidate Dispatcher cache. A random parameter's effect depends on your CDN configuration.
+Purge requests send your configured keys directly to your AEM publish service. Full purge covers the entire selected AEM service, including its countries. Optional Akamai requests go directly to the configured EdgeGrid host. Dispatcher invalidation is outside the scope of both purge operations. A random parameter's effect depends on your CDN configuration.
 
 Read the [privacy policy](privacy.html) and [complete usage reference](docs/USAGE.md) for permissions, request headers, mapping rules and outcome semantics.
 
@@ -125,7 +127,7 @@ npm run package
 
 `check` runs ESLint, Prettier and the Node test suite. `package` also builds and verifies:
 
-- `dist/aem-cdn-toolkit-2.8.0.zip` and its SHA-256 checksum.
+- `dist/aem-cdn-toolkit-2.9.0.zip` and its SHA-256 checksum.
 - `dist/site/`, the static presentation and privacy site with local artwork.
 
 Automated tests use simulated browser APIs and synthetic credentials. They send no live purge requests; real Chrome and AEM verification remain separate checks.
